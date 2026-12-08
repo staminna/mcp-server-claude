@@ -66,10 +66,14 @@ async function main() {
     if (!isHealthy) {
       throw new Error('Server health check failed');
     }
+    // The health endpoints are public, so they pass with any token. Ask who we
+    // are, so a wrong or expired token shows up at startup and not on the
+    // agent's first call.
+    await deps.directusClient.get('/users/me', { fields: ['id'] });
     logger.info('Directus server connection verified');
     telemetry.track('mcp_directus_check', { status: 'ok' });
   } catch (error) {
-    logger.warn('Could not verify the Directus connection at startup', {
+    logger.warn('Could not verify the Directus connection or token at startup', {
       error: (error as Error).message
     });
     telemetry.track('mcp_directus_check', { status: 'error', error_class: classifyError((error as Error).message) });

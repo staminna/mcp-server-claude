@@ -23,7 +23,7 @@ import { searchTools, type ToolDefinition } from './tools/tool-search.js';
 import { AjvJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/ajv-provider.js';
 import { OUTPUT_SCHEMAS } from './tools/output-schemas.js';
 import { isToolResult, toStructuredContent, type StructuredToolOutput } from './tools/result.js';
-import { classifyError, noopTelemetry, type Telemetry, type TelemetryProps } from './telemetry.js';
+import { classifyError, noopTelemetry, type ErrorClass, type Telemetry, type TelemetryProps } from './telemetry.js';
 
 export interface ServerDeps {
   directusClient: DirectusClient;
@@ -1126,6 +1126,37 @@ const WRITE_TOOLS = new Set(
 );
 const KNOWN_TOOLS = new Set(TOOL_DEFINITIONS.map((tool) => tool.name));
 
+/**
+ * The next step for a failed call, so the agent (or the developer reading its
+ * transcript) can fix the cause instead of retrying the same call. Undefined
+ * when the class says nothing actionable.
+ */
+export function fixHint(errorClass: ErrorClass, message: string, env: NodeJS.ProcessEnv): string | undefined {
+  switch (errorClass) {
+    case 'auth':
+      return 'Directus rejected the token as invalid or expired. Generate a new static token for the user ' +
+        '(Directus → User Directory → user → Token), set DIRECTUS_TOKEN to it and restart the MCP client.';
+    case 'forbidden':
+      return env.DIRECTUS_TOKEN
+        ? 'The token\'s user has no permission for this, or the collection does not exist (Directus answers 403 for ' +
+            'both). Run diagnose_collection_access with this collection to tell them apart.'
+        : 'DIRECTUS_TOKEN is not set, so every request is anonymous. Set it to a static token in the MCP server ' +
+            'config and restart the MCP client.';
+    case 'not_found':
+      return /unknown tool/i.test(message)
+        ? 'There is no tool with that name. Call search_tools with what you want to do to find the right one.'
+        : 'Check the exact name with list_collections (names are case-sensitive) or the id with get_collection_items.';
+    case 'network':
+      return 'Directus did not answer. Check DIRECTUS_URL (scheme, host and port), that the instance is running and ' +
+        'reachable from this machine, and raise DIRECTUS_TIMEOUT for a slow instance.';
+    case 'validation':
+      return 'Directus rejected the arguments. Check required fields and types with get_collection_schema for this ' +
+        'collection, then call again.';
+    default:
+      return undefined;
+  }
+}
+
 export function createHandlers(
   deps: ServerDeps,
   env: NodeJS.ProcessEnv = process.env,
@@ -1161,6 +1192,14 @@ export function createHandlers(
     const result = await runTool(request);
     const duration_ms = Date.now() - started;
 
+    let errorClass: ErrorClass | undefined;
+    if (result.isError) {
+      const message = result.content.map((block) => block.text).join('\n');
+      errorClass = classifyError(message);
+      const hint = fixHint(errorClass, message, env);
+      if (hint) result.content = [...result.content, { type: 'text' as const, text: `How to fix: ${hint}` }];
+    }
+
     const status: TelemetryProps['status'] = result.isError
       ? 'error'
       : ((result as { structuredContent?: StructuredToolOutput }).structuredContent?.status ?? 'ok');
@@ -1169,7 +1208,7 @@ export function createHandlers(
       status,
       is_write: isWrite,
       duration_ms,
-      ...(result.isError && { error_class: classifyError(result.content.map((block) => block.text).join('\n')) }),
+      ...(errorClass && { error_class: errorClass }),
     });
     if (isWrite && status === 'ok') telemetry.track('mcp_task_completed', { tool, is_write: true, duration_ms });
 

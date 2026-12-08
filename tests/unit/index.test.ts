@@ -12,6 +12,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 const mocks = vi.hoisted(() => {
   return {
     ping: vi.fn(),
+    get: vi.fn(),
     connect: vi.fn(),
     loadConfigFromEnv: vi.fn(),
     createServer: vi.fn(),
@@ -33,6 +34,7 @@ let exitSpy: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
   vi.resetModules();
   mocks.ping.mockReset();
+  mocks.get.mockReset().mockResolvedValue({ data: { id: 'me' } });
   mocks.connect.mockReset().mockResolvedValue(undefined);
   // Must be constructible: index.ts calls `new StdioServerTransport()`.
   mocks.transportCtor.mockReset().mockImplementation(function () {
@@ -44,7 +46,7 @@ beforeEach(() => {
   }));
   mocks.createServer.mockReset().mockImplementation(() => ({
     server: { connect: mocks.connect },
-    deps: { directusClient: { ping: mocks.ping } },
+    deps: { directusClient: { ping: mocks.ping, get: mocks.get } },
   }));
   exitSpy = vi.spyOn(process, 'exit').mockReturnValue(undefined as never);
 });
@@ -86,6 +88,22 @@ describe('CLI entry startup', () => {
   it('keeps serving when the ping rejects', async () => {
     vi.stubEnv('DIRECTUS_TOKEN', 'a-real-token');
     mocks.ping.mockRejectedValue(new Error('connection refused'));
+    await importEntry();
+    expect(mocks.connect).toHaveBeenCalledWith({ kind: 'fake-transport' });
+    expect(exitSpy).not.toHaveBeenCalled();
+  });
+
+  it('checks the token, not just reachability, once the ping passes', async () => {
+    vi.stubEnv('DIRECTUS_TOKEN', 'a-real-token');
+    mocks.ping.mockResolvedValue(true);
+    await importEntry();
+    expect(mocks.get).toHaveBeenCalledWith('/users/me', { fields: ['id'] });
+  });
+
+  it('keeps serving when Directus rejects the token at startup', async () => {
+    vi.stubEnv('DIRECTUS_TOKEN', 'a-stale-token');
+    mocks.ping.mockResolvedValue(true);
+    mocks.get.mockRejectedValue(new Error('Invalid user credentials.'));
     await importEntry();
     expect(mocks.connect).toHaveBeenCalledWith({ kind: 'fake-transport' });
     expect(exitSpy).not.toHaveBeenCalled();
