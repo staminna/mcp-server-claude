@@ -6,6 +6,18 @@ tracks the Directus major this server supports.
 
 ## [Unreleased]
 
+### Added
+
+- Anonymous usage telemetry, on by default, to measure where developers get
+  stuck between installing the server and completing a task. Events tell a
+  started write (`mcp_write_started`) from a completed one
+  (`mcp_task_completed`, a write that returned `ok`), alongside
+  `mcp_server_started`, `mcp_connected`, `mcp_directus_check` and
+  `mcp_tool_called` (with outcome and a coarse error class). No arguments,
+  collection names, data, URLs, tokens or error messages are sent. Turn it off
+  with `DIRECTUS_MCP_TELEMETRY=off` or `DO_NOT_TRACK=1`; it is also off in CI,
+  under tests, and for library consumers. See README → Telemetry.
+
 ## [12.7.0] - 2026-11-25
 
 ### Added

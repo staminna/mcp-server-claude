@@ -23,6 +23,7 @@ import { searchTools, type ToolDefinition } from './tools/tool-search.js';
 import { AjvJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/ajv-provider.js';
 import { OUTPUT_SCHEMAS } from './tools/output-schemas.js';
 import { isToolResult, toStructuredContent, type StructuredToolOutput } from './tools/result.js';
+import { classifyError, noopTelemetry, type Telemetry, type TelemetryProps } from './telemetry.js';
 
 export interface ServerDeps {
   directusClient: DirectusClient;
@@ -1118,7 +1119,18 @@ function conformToOutputSchema(name: string, structured: StructuredToolOutput): 
   return { status: structured.status, summary: structured.summary };
 }
 
-export function createHandlers(deps: ServerDeps, env: NodeJS.ProcessEnv = process.env) {
+// Tools that change something in Directus, read from the same annotations the
+// client sees. A call to one is the start of a task; its `ok` is the end of one.
+const WRITE_TOOLS = new Set(
+  TOOL_DEFINITIONS.filter((tool) => tool.annotations?.readOnlyHint === false).map((tool) => tool.name)
+);
+const KNOWN_TOOLS = new Set(TOOL_DEFINITIONS.map((tool) => tool.name));
+
+export function createHandlers(
+  deps: ServerDeps,
+  env: NodeJS.ProcessEnv = process.env,
+  telemetry: Telemetry = noopTelemetry
+) {
   const {
     directusClient,
     collectionTools,
@@ -1134,8 +1146,37 @@ export function createHandlers(deps: ServerDeps, env: NodeJS.ProcessEnv = proces
     return { tools: TOOL_DEFINITIONS };
   };
 
-  // Handle tool calls
-  const callTool = async (request: { params: { name: string; arguments?: Record<string, unknown> } }) => {
+  type CallToolRequest = { params: { name: string; arguments?: Record<string, unknown> } };
+
+  // Handle tool calls. Wraps the dispatcher below to record what was started
+  // and what was completed; the result is returned unchanged.
+  const callTool = async (request: CallToolRequest) => {
+    const { name } = request.params;
+    // A tool name the client made up is not ours to send.
+    const tool = KNOWN_TOOLS.has(name) ? name : 'unknown';
+    const isWrite = WRITE_TOOLS.has(name);
+    if (isWrite) telemetry.track('mcp_write_started', { tool, is_write: true });
+
+    const started = Date.now();
+    const result = await runTool(request);
+    const duration_ms = Date.now() - started;
+
+    const status: TelemetryProps['status'] = result.isError
+      ? 'error'
+      : ((result as { structuredContent?: StructuredToolOutput }).structuredContent?.status ?? 'ok');
+    telemetry.track('mcp_tool_called', {
+      tool,
+      status,
+      is_write: isWrite,
+      duration_ms,
+      ...(result.isError && { error_class: classifyError(result.content.map((block) => block.text).join('\n')) }),
+    });
+    if (isWrite && status === 'ok') telemetry.track('mcp_task_completed', { tool, is_write: true, duration_ms });
+
+    return result;
+  };
+
+  const runTool = async (request: CallToolRequest) => {
     const { name, arguments: args } = request.params;
 
     try {
@@ -1458,7 +1499,8 @@ export function createHandlers(deps: ServerDeps, env: NodeJS.ProcessEnv = proces
 export function createServer(
   config: DirectusConfig,
   deps: ServerDeps = createDeps(config),
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = process.env,
+  telemetry: Telemetry = noopTelemetry
 ): { server: Server; deps: ServerDeps } {
   const server = new Server(
     {
@@ -1474,7 +1516,16 @@ export function createServer(
     }
   );
 
-  const handlers = createHandlers(deps, env);
+  const handlers = createHandlers(deps, env, telemetry);
+
+  server.oninitialized = () => {
+    telemetry.setClient(server.getClientVersion());
+    telemetry.track('mcp_connected');
+  };
+  // stdin closing ends the process once the loop is idle; send what is queued first.
+  server.onclose = () => {
+    void telemetry.flush();
+  };
 
   server.setRequestHandler(ListToolsRequestSchema, handlers.listTools);
   server.setRequestHandler(CallToolRequestSchema, handlers.callTool);

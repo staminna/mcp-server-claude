@@ -105,7 +105,11 @@ describe('CLI entry startup', () => {
     mocks.ping.mockResolvedValue(true);
     await importEntry();
     expect(mocks.createServer).toHaveBeenCalledWith(
-      expect.objectContaining({ token: 'a-real-token' })
+      expect.objectContaining({ token: 'a-real-token' }),
+      undefined,
+      process.env,
+      // Telemetry is injected, and switched off under the test runner.
+      expect.objectContaining({ enabled: false })
     );
     expect(mocks.transportCtor).toHaveBeenCalledTimes(1);
     expect(mocks.connect).toHaveBeenCalledWith({ kind: 'fake-transport' });
