@@ -6,6 +6,8 @@ tracks the Directus major this server supports.
 
 ## [Unreleased]
 
+## [12.8.0] - 2026-12-08
+
 ### Added
 
 - Anonymous usage telemetry, on by default, to measure where developers get
@@ -116,7 +118,8 @@ tracks the Directus major this server supports.
 - First published release: 34 tools over Directus 12 collections, fields,
   relations, items, flows, users, files and access diagnostics.
 
-[Unreleased]: https://github.com/staminna/mcp-server-claude/compare/v12.7.0...HEAD
+[Unreleased]: https://github.com/staminna/mcp-server-claude/compare/v12.8.0...HEAD
+[12.8.0]: https://github.com/staminna/mcp-server-claude/compare/v12.7.0...v12.8.0
 [12.7.0]: https://github.com/staminna/mcp-server-claude/compare/v12.6.1...v12.7.0
 [12.6.1]: https://github.com/staminna/mcp-server-claude/compare/v12.6.0...v12.6.1
 [12.6.0]: https://github.com/staminna/mcp-server-claude/compare/v12.4.1...v12.6.0
