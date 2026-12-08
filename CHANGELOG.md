@@ -17,6 +17,19 @@ tracks the Directus major this server supports.
   collection names, data, URLs, tokens or error messages are sent. Turn it off
   with `DIRECTUS_MCP_TELEMETRY=off` or `DO_NOT_TRACK=1`; it is also off in CI,
   under tests, and for library consumers. See README → Telemetry.
+- A failed tool call now ends with a `How to fix:` line naming the next step
+  for its cause: a rejected token, a missing `DIRECTUS_TOKEN`, a missing
+  permission (`diagnose_collection_access`), a wrong name (`list_collections`,
+  `search_tools`), an unreachable `DIRECTUS_URL`, or invalid arguments
+  (`get_collection_schema`).
+
+### Changed
+
+- The startup check also asks Directus who the token belongs to
+  (`/users/me`). The health endpoints are public and passed with any token,
+  so a wrong or expired token only surfaced on the agent's first call; it now
+  shows up as a warning when the server starts. Startup still never blocks on
+  it.
 
 ## [12.7.0] - 2026-11-25
 

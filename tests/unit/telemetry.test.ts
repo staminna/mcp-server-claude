@@ -16,7 +16,7 @@ import {
   DEFAULT_TELEMETRY_URL,
   type Telemetry,
 } from '../../src/telemetry.js';
-import { createHandlers, createServer, type ServerDeps } from '../../src/server.js';
+import { createHandlers, createServer, fixHint, type ServerDeps } from '../../src/server.js';
 
 let configHome: string;
 let stderrSpy: ReturnType<typeof vi.spyOn>;
@@ -297,5 +297,48 @@ describe('createServer telemetry hooks', () => {
     expect(telemetry.client).toEqual({ name: 'cursor', version: '1.2.3' });
     expect(events.map((e) => e.event)).toEqual(['mcp_connected']);
     expect(telemetry.flush).toHaveBeenCalled();
+  });
+});
+
+describe('failed calls carry a next step', () => {
+  const lastText = (result: { content: Array<{ text: string }> }) => result.content.at(-1)!.text;
+
+  it('a 403 without a token says to set DIRECTUS_TOKEN', async () => {
+    const { callTool } = createHandlers(deps(), {} as NodeJS.ProcessEnv);
+    const result = await callTool({ params: { name: 'update_item', arguments: { collection: 'x', id: 1, data: {} } } });
+    expect(result.content[0]!.text).toContain('403');
+    expect(lastText(result)).toMatch(/^How to fix: DIRECTUS_TOKEN is not set/);
+  });
+
+  it('a 403 with a token points at diagnose_collection_access', async () => {
+    const { callTool } = createHandlers(deps(), { DIRECTUS_TOKEN: 't' } as NodeJS.ProcessEnv);
+    const result = await callTool({ params: { name: 'update_item', arguments: { collection: 'x', id: 1, data: {} } } });
+    expect(lastText(result)).toContain('diagnose_collection_access');
+  });
+
+  it('an unknown tool points at search_tools', async () => {
+    const { callTool } = createHandlers(deps(), {} as NodeJS.ProcessEnv);
+    const result = await callTool({ params: { name: 'nuke_everything', arguments: {} } });
+    expect(result.content[0]!.text).toContain('Unknown tool: nuke_everything');
+    expect(lastText(result)).toContain('search_tools');
+  });
+
+  it('a successful call is left as it was', async () => {
+    const { callTool } = createHandlers(deps(), {} as NodeJS.ProcessEnv);
+    const result = await callTool({ params: { name: 'list_collections', arguments: {} } });
+    expect(result.content).toHaveLength(1);
+  });
+
+  it.each([
+    ['auth', 'DIRECTUS_TOKEN'],
+    ['network', 'DIRECTUS_URL'],
+    ['validation', 'get_collection_schema'],
+    ['not_found', 'list_collections'],
+  ] as const)('%s names the next step (%s)', (errorClass, expected) => {
+    expect(fixHint(errorClass, 'x', { DIRECTUS_TOKEN: 't' } as NodeJS.ProcessEnv)).toContain(expected);
+  });
+
+  it('says nothing for an unknown class', () => {
+    expect(fixHint('unknown', 'odd', {} as NodeJS.ProcessEnv)).toBeUndefined();
   });
 });
