@@ -13,7 +13,7 @@
 
 | Statements | Branches | Functions | Lines |
 |------------|----------|-----------|-------|
-| ![Statements](https://img.shields.io/badge/statements-98.37%25-brightgreen.svg?style=flat) | ![Branches](https://img.shields.io/badge/branches-97.89%25-brightgreen.svg?style=flat) | ![Functions](https://img.shields.io/badge/functions-96.2%25-brightgreen.svg?style=flat) | ![Lines](https://img.shields.io/badge/lines-98.48%25-brightgreen.svg?style=flat) |
+| ![Statements](https://img.shields.io/badge/statements-98.38%25-brightgreen.svg?style=flat) | ![Branches](https://img.shields.io/badge/branches-97.91%25-brightgreen.svg?style=flat) | ![Functions](https://img.shields.io/badge/functions-96.22%25-brightgreen.svg?style=flat) | ![Lines](https://img.shields.io/badge/lines-98.49%25-brightgreen.svg?style=flat) |
 
 Coverage badges are generated from `coverage/coverage-summary.json` by `npm run badges` (no external service required). Run `npm run test:coverage` first.
 
