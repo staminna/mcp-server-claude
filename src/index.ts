@@ -5,6 +5,8 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 
 import { loadConfigFromEnv, createServer } from './server.js';
 import { logger } from './utils/logger.js';
+import { classifyError, createTelemetry } from './telemetry.js';
+import { SERVER_VERSION } from './version.js';
 
 const config = loadConfigFromEnv();
 
@@ -26,7 +28,24 @@ logger.info('Configuration loaded', {
   tokenLength: config.token?.length || 0
 });
 
-const { server, deps } = createServer(config);
+// Anonymous usage telemetry; see README#telemetry. Off with DIRECTUS_MCP_TELEMETRY=off.
+const telemetry = createTelemetry({ env: process.env, version: SERVER_VERSION });
+telemetry.track('mcp_server_started', { token_configured: !!config.token });
+
+const { server, deps } = createServer(config, undefined, process.env, telemetry);
+
+/** Send queued telemetry, but never hold up an exit for more than 1.5 s. */
+async function flushTelemetry(): Promise<void> {
+  await Promise.race([telemetry.flush(), new Promise((resolve) => setTimeout(resolve, 1500).unref())]);
+}
+
+// Clients usually end a session by closing stdin; the process then runs out of
+// work and exits on its own, before any SIGTERM. Send what is queued first. The
+// request keeps the loop alive until it settles; with an empty queue nothing is
+// scheduled, so this does not loop.
+process.on('beforeExit', () => {
+  void telemetry.flush();
+});
 
 // Start the server
 async function main() {
@@ -48,21 +67,25 @@ async function main() {
       throw new Error('Server health check failed');
     }
     logger.info('Directus server connection verified');
+    telemetry.track('mcp_directus_check', { status: 'ok' });
   } catch (error) {
     logger.warn('Could not verify the Directus connection at startup', {
       error: (error as Error).message
     });
+    telemetry.track('mcp_directus_check', { status: 'error', error_class: classifyError((error as Error).message) });
   }
 }
 
 // Handle graceful shutdown
 process.on('SIGINT', async () => {
   logger.info('Shutting down Directus MCP Server...');
+  await flushTelemetry();
   process.exit(0);
 });
 
 process.on('SIGTERM', async () => {
   logger.info('Shutting down Directus MCP Server...');
+  await flushTelemetry();
   process.exit(0);
 });
 

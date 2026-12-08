@@ -30,6 +30,20 @@
           "isRequired": true,
           "isSecret": true,
           "format": "string"
+        },
+        {
+          "name": "DIRECTUS_MCP_TELEMETRY",
+          "description": "Set to off to disable anonymous usage telemetry (also honours DO_NOT_TRACK=1)",
+          "isRequired": false,
+          "isSecret": false,
+          "format": "string"
+        },
+        {
+          "name": "DIRECTUS_MCP_TELEMETRY_URL",
+          "description": "Endpoint for anonymous usage telemetry (default: https://nowos.varrho.com/items/mcp_events)",
+          "isRequired": false,
+          "isSecret": false,
+          "format": "string"
         }
       ]
     }

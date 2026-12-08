@@ -13,7 +13,7 @@
 
 | Statements | Branches | Functions | Lines |
 |------------|----------|-----------|-------|
-| ![Statements](https://img.shields.io/badge/statements-98.64%25-brightgreen.svg?style=flat) | ![Branches](https://img.shields.io/badge/branches-98.01%25-brightgreen.svg?style=flat) | ![Functions](https://img.shields.io/badge/functions-97.46%25-brightgreen.svg?style=flat) | ![Lines](https://img.shields.io/badge/lines-98.68%25-brightgreen.svg?style=flat) |
+| ![Statements](https://img.shields.io/badge/statements-98.37%25-brightgreen.svg?style=flat) | ![Branches](https://img.shields.io/badge/branches-97.89%25-brightgreen.svg?style=flat) | ![Functions](https://img.shields.io/badge/functions-96.2%25-brightgreen.svg?style=flat) | ![Lines](https://img.shields.io/badge/lines-98.48%25-brightgreen.svg?style=flat) |
 
 Coverage badges are generated from `coverage/coverage-summary.json` by `npm run badges` (no external service required). Run `npm run test:coverage` first.
 
@@ -182,6 +182,9 @@ Restart the client after editing. Other ways to run it:
 | `DIRECTUS_MAX_RETRY_DELAY` | No | Backoff ceiling in ms (default: `10000`) |
 | `DIRECTUS_IMPORT_MAX_FILE_SIZE` | No | Client-side import size ceiling in bytes, mirroring the Directus `IMPORT_MAX_FILE_SIZE` (default: 50 MB) |
 | `LOG_LEVEL` | No | `DEBUG`/`INFO`/`WARN`/`ERROR` (default: `INFO`). Logs go to stderr; stdout is reserved for MCP |
+| `DIRECTUS_MCP_TELEMETRY` | No | `off` (or `0`/`false`/`no`) turns off anonymous usage telemetry. See [Telemetry](#telemetry) |
+| `DO_NOT_TRACK` | No | `1` also turns telemetry off ([Console Do Not Track](https://consoledonottrack.com/)) |
+| `DIRECTUS_MCP_TELEMETRY_URL` | No | Where telemetry is sent (default: `https://nowos.varrho.com/items/mcp_events`), for running your own collector |
 
 </details>
 
@@ -212,6 +215,25 @@ Every tool declares an MCP `outputSchema` and returns `structuredContent` next t
 - `status` is `ok`, `confirmation_required` (nothing changed, call again with `confirm: true`), `noop` (nothing to do, no request sent) or `rejected` (arguments unusable, no request sent). Each tool advertises only the statuses it can report.
 - `data` is the tool's payload: the items, the schema, the diff, the per-entry results of a bulk run. Values this server builds are typed; values Directus returns are described but left untyped, because their shape follows your data model.
 - Failures set `isError` and carry no structured output.
+
+### Telemetry
+
+The CLI sends anonymous usage events so we can see where developers get stuck: how many installs connect to an agent, make a first successful call, start a write, and complete it. It is **on by default** and says so once on stderr the first time it runs.
+
+Turn it off with any of:
+
+```bash
+DIRECTUS_MCP_TELEMETRY=off
+DO_NOT_TRACK=1
+```
+
+It is also off when `CI` is set, under the test runner, and when you embed the server through the library API (`createServer` without a telemetry argument).
+
+**Sent:** the event name (`mcp_server_started`, `mcp_connected`, `mcp_directus_check`, `mcp_tool_called`, `mcp_write_started`, `mcp_task_completed`); the tool name; the outcome (`ok`, `confirmation_required`, `noop`, `rejected` or `error`) and, for an error, a coarse class (`auth`, `forbidden`, `not_found`, `network`, `validation`, `unknown`); duration; whether a token is configured; the agent's name and version from the MCP handshake; the server, Node and OS versions; a random install id kept in `~/.config/directus-mcp/telemetry.json` (and how many days old it is); and a random id per session.
+
+**Never sent:** tool arguments, collection or field names, item data, file contents, your Directus URL, your token, or error messages.
+
+A *task* is a call to a tool that changes Directus which returns `ok`. A call that only asks for `confirm`, or fails, counts as started, not completed. Events are batched, sent at most every 10 seconds with a 2-second timeout, and dropped if the endpoint is unreachable; telemetry never changes a tool's result.
 
 ---
 
