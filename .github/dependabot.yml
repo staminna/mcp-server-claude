@@ -21,6 +21,11 @@ updates:
       # deliberately, with the tool surface reviewed against the new SDK.
       - dependency-name: "@directus/sdk"
         update-types: [version-update:semver-major]
+      # typescript-eslint pins `typescript <6.1.0` as a peer (8.75.0, Dec 2026),
+      # so a TypeScript 7 bump fails `npm ci` with ERESOLVE before any check
+      # runs. Remove this once typescript-eslint supports the new major.
+      - dependency-name: "typescript"
+        update-types: [version-update:semver-major]
   - package-ecosystem: github-actions
     directory: "/"
     schedule:
